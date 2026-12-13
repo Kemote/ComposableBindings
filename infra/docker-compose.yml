@@ -1,0 +1,38 @@
+services:
+  mosquitto:
+    image: eclipse-mosquitto:latest
+    container_name: mosquitto
+    restart: unless-stopped
+    ports:
+      - "1883:1883"   # MQTT
+      - "9001:9001"   # MQTT over WebSockets
+    volumes:
+      - ./mosquitto/config:/mosquitto/config
+      - mosquitto-data:/mosquitto/data
+      - mosquitto-log:/mosquitto/log
+  
+  ua_mqtt_bridge:
+    build: ../services/ua_mqtt_bridge
+    container_name: ua_mqtt_bridge
+    restart: unless-stopped
+    depends_on:
+      - mosquitto
+    volumes:
+      - ./ua_mqtt_bridge/log:/logs
+
+  ua_server:
+    build: ../services/ua_server
+    container_name: ua_server
+    restart: unless-stopped
+    depends_on:
+      - mosquitto
+    volumes:
+      - ./ua_server/log:/logs
+    devices:
+      - "/dev/ttyUSB0:/dev/ttyUSB0"  # Adjust this path based on your actual device
+    ports:
+      - "4840:4840"  # OPC UA server port
+
+volumes:
+  mosquitto-data:
+  mosquitto-log:
