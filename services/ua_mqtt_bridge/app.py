@@ -9,7 +9,7 @@ log = logging.getLogger("bridge")
 
 LOG_DIR = os.getenv("LOG_DIR", "./logs")
 RETRY_PERIOD = 5    # seconds between connection attempts
-READ_PERIOD = 5     # seconds between reads while connected
+READ_PERIOD = 5     # seconds between reads while connected TODO: change it for future production environment
 TIMEOUT = 5
 
 
