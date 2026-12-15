@@ -19,6 +19,9 @@ services:
       - mosquitto
     volumes:
       - ./ua_mqtt_bridge/log:/logs
+    environment:
+      - MQTT_HOST=localhost
+      - MQTT_PORT=1883
 
   ua_server:
     build: ../services/ua_server

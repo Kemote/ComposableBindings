@@ -270,7 +270,7 @@ if __name__ == "__main__":
     log_dir = os.getenv("LOG_DIR", "./logs")
     os.makedirs(log_dir, exist_ok=True)
     logging.basicConfig(
-        level=logging.INFO,
+        level=logging.WARNING,
         format="%(asctime)s %(levelname)s %(name)s %(message)s",
         handlers=[
             logging.StreamHandler(),                                     # shows in docker compose logs
