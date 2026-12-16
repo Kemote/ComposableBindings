@@ -24,24 +24,17 @@ TIMEOUT = 5
 
 
 class UaSubHandler:
-    def __init__(self, namespace, mqtt_client):
+    def __init__(self, base_topic):
         super().__init__()
-        split_namespace = namespace.split(":")
-        self.mqtt_client = mqtt_client
-        self.base_topic = "/".join(split_namespace)
+        self.base_topic = base_topic
         self.state = {}
-        # self.changed_topics = set()
+        self.changed_topics = set()
 
     def datachange_notification(self, node, val, data):
         split_node = node.nodeid.Identifier.split(".")
         topic = f"{self.base_topic}/{split_node[0]}"
         self._update_data(topic, split_node[1:], val, data)
-        
-        # publish MQTT message
-        payload = json.dumps(self.state[topic])
-        self.mqtt_client.publish(topic, payload)
-
-        print(node.nodeid.Identifier, val, data)   
+        self.changed_topics.add(topic)
 
     def _update_data(self, topic, dict_keys, val, data):
         dv = data.monitored_item.Value
@@ -87,19 +80,40 @@ class UaClient:
             log.info("OPC UA client stoped")
         
     async def _run(self):
+        split_namespace = self.ns.split(":")
+        base_topic = "/".join(split_namespace)
+
         while True:
             try:
                 async with Client(url=self.url, timeout=TIMEOUT) as client:
-                    ua_subscription = await client.create_subscription(UA_SUB_INTERVAL, UaSubHandler(self.ns, self.mqtt_client))
+                    handler = UaSubHandler(base_topic)
+                    ua_subscription = await client.create_subscription(UA_SUB_INTERVAL, handler)
                     self.ns_idx = await client.get_namespace_index(self.ns)
                     var_nodes = await self._get_var_nodes(client, [client.nodes.objects])
                     log.info("%s: connected, %d variables in %s", self.url, len(var_nodes), self.ns)
                     await ua_subscription.subscribe_data_change(var_nodes)
+                    self.mqtt_client.publish(f"alarms/{base_topic}", json.dumps({"lost_connection": False}), retain=True) 
                     
+                    last_check = last_full = 0.0
                     while True:
-                        await client.check_connection()         # raises if the connection is lost
-                        await asyncio.sleep(1)
-            
+                        now = time.monotonic()
+                        if now - last_check >= 1:
+                            await client.check_connection()      # raises if the connection is lost
+                            last_check = now
+
+                        if now - last_full >= 0.5:
+                            topics = list(handler.state)
+                            last_full = now
+ 
+                        else:
+                            topics = list(handler.changed_topics)
+                        handler.changed_topics.clear()
+
+                        for topic in topics:
+                            self.mqtt_client.publish(topic, json.dumps(handler.state[topic]))
+                        await asyncio.sleep(0.05)
+
+
             except asyncio.CancelledError:
                 raise
 
@@ -109,6 +123,7 @@ class UaClient:
             except Exception:                                          # a bug: log with the traceback
                 log.exception("%s: unexpected error; retrying in %d s", self.url, RETRY_PERIOD)
 
+            self.mqtt_client.publish(f"alarms/{base_topic}", json.dumps({"lost_connection": True}), retain=True)
             await asyncio.sleep(RETRY_PERIOD)
 
     async def _get_var_nodes(self, client, nodes, collected_val=None):
