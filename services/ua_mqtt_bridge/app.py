@@ -13,7 +13,6 @@ sys.path.append(main_folder)
 
 from asyncua import Client, ua
 from mqtt_common.mqtt_client import MqttClient
-from collections import defaultdict
 
 
 log = logging.getLogger("bridge")
@@ -59,14 +58,14 @@ class UaSubHandler:
 
 
 class UaClient:
-    def __init__(self, url, namespace, client_id="some-client-id-1234"):
+    def __init__(self, url, namespace, mqtt_host=None, mqtt_port=None, client_id="bridge-client-id-001"):
         self.url = url
         self.ns = namespace
         self.ns_idx = None
         self._task : asyncio.Task = None
 
         #configure MQTT client
-        self.mqtt_client = MqttClient()
+        self.mqtt_client = MqttClient(mqtt_host, mqtt_port)
         self.mqtt_client.connect(client_id)
 
     def start(self):
@@ -93,7 +92,7 @@ class UaClient:
                     log.info("%s: connected, %d variables in %s", self.url, len(var_nodes), self.ns)
                     await ua_subscription.subscribe_data_change(var_nodes)
                     self.mqtt_client.publish(f"alarms/{base_topic}", json.dumps({"lost_connection": False}), retain=True) 
-                    
+
                     last_check = last_full = 0.0
                     while True:
                         now = time.monotonic()

@@ -25,7 +25,6 @@ class MqttClient:
 
     @staticmethod
     def _deffault_on_msg(client, userdata, msg):
-        print(f"Received `{msg.payload.decode()}` from `{msg.topic}` topic")
         log.info(f"Received `{msg.payload.decode()}` from `{msg.topic}` topic")
 
     def connect(self, client_id : str):
