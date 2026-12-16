@@ -1,6 +1,7 @@
 import os
 import sys
 import json
+import time
 import asyncio
 import logging
 
@@ -31,7 +32,7 @@ class UaClient:
 
         #configure MQTT client
         self.mqtt_client = MqttClient()
-        self.mqtt_client.connect("client_id")
+        self.mqtt_client.connect(client_id)
 
     def start(self):
         self.stop()
@@ -62,27 +63,35 @@ class UaClient:
                         topic_payload_dict = defaultdict(dict)
                         split_namespace = self.ns.split(":")
                         for node, dv in zip(var_nodes, data_values): 
-                            split_ident = node.nodeid.Identifier.split(".")
-                            topic = f"{'/'.join(split_namespace)}/{split_ident[0]}"
+                            if dv.StatusCode.name:
+                                split_ident = node.nodeid.Identifier.split(".")
+                                topic = f"{'/'.join(split_namespace)}/{split_ident[0]}"
 
-                            
-                            values = topic_payload_dict[topic].get(split_ident[1])
-                            if not values:
-                                values = topic_payload_dict[topic][split_ident[1]] = {}
+                                
+                                values = topic_payload_dict[topic].get(split_ident[1])
+                                if not values:
+                                    values = topic_payload_dict[topic][split_ident[1]] = {}
 
-                            ident_len = len(split_ident)
-                            if ident_len == 3:
-                                values[split_ident[2]] = (dv.Value.Value, dv.StatusCode.name)
-                            
-                            else:
-                                properties = topic_payload_dict[topic].get("properties")
-                                if not properties:
-                                    properties = topic_payload_dict[topic]["properties"] = {}
-                                properties[split_ident[1]] = (dv.Value.Value, dv.StatusCode.name)
+                                ident_len = len(split_ident)
+                                if ident_len == 3:
+                                    values[split_ident[2]] = (dv.Value.Value, dv.StatusCode.name)
+                                
+                                else:
+                                    properties = topic_payload_dict[topic].get("properties")
+                                    if not properties:
+                                        properties = topic_payload_dict[topic]["properties"] = {}
+                                    properties[split_ident[1]] = (dv.Value.Value, dv.StatusCode.name)
+
+                                # reommended timestamp for cummunicaiton is in milisecounds
+                                timestamp = time.time_ns() / 1000000
+                                topic_payload_dict[topic]["timestamp"] = timestamp
 
                         
                         for topic, data in topic_payload_dict.items():
-                            self.mqtt_client.publish(topic, json.dumps(data))
+                            is_sended, send_msg = self.mqtt_client.publish(topic, json.dumps(data))
+                            log.info(send_msg)
+                            if not is_sended:
+                                log.warning(f"Message with topic: {topic}, payload: {data} publish unsuccessful")
 
                         await asyncio.sleep(READ_PERIOD)
 

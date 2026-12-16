@@ -47,6 +47,7 @@ class MqttClient:
         except Exception as err:
             log.debug(f"MQTT Client: Trobule with connecting to MQTT server: {err}")
 
+        self._client.loop_start()
 
     def publish(self, topic, msg, qos=1, retain=False):
         result = self._client.publish(topic, msg, qos=qos, retain=retain)
@@ -55,10 +56,8 @@ class MqttClient:
         else:
             return False, f"Failed to send message to topic {topic}"
 
-    def subscribe(self, topic, loop_forever=True):
+    def subscribe(self, topic):
         self._client.subscribe(topic)
-        if loop_forever:
-            self._client.loop_start()
 
 
 if __name__ == "__main__":
