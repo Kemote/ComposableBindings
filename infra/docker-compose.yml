@@ -12,16 +12,21 @@ services:
       - mosquitto-log:/mosquitto/log
   
   ua_mqtt_bridge:
-    build: ../services/ua_mqtt_bridge
+    build:
+      context: ../services
+      dockerfile: ua_mqtt_bridge/Dockerfile
     container_name: ua_mqtt_bridge
     restart: unless-stopped
     depends_on:
       - mosquitto
+      - ua_server
     volumes:
       - ./ua_mqtt_bridge/log:/logs
     environment:
-      - MQTT_HOST=localhost
+      - MQTT_HOST=mosquitto
       - MQTT_PORT=1883
+      - UA_URL=opc.tcp://ua_server:4840/monkeArm
+      - LOG_DIR=/logs
 
   ua_server:
     build: ../services/ua_server

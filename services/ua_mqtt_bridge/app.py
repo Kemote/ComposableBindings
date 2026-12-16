@@ -19,8 +19,50 @@ from collections import defaultdict
 log = logging.getLogger("bridge")
 LOG_DIR = os.getenv("LOG_DIR", "./logs")
 RETRY_PERIOD = 5    # seconds between connection attempts
-READ_PERIOD = 1     # seconds between reads while connected TODO: change it for future production environment
+UA_SUB_INTERVAL = 50
 TIMEOUT = 5
+
+
+class UaSubHandler:
+    def __init__(self, namespace, mqtt_client):
+        super().__init__()
+        split_namespace = namespace.split(":")
+        self.mqtt_client = mqtt_client
+        self.base_topic = "/".join(split_namespace)
+        self.state = {}
+        # self.changed_topics = set()
+
+    def datachange_notification(self, node, val, data):
+        split_node = node.nodeid.Identifier.split(".")
+        topic = f"{self.base_topic}/{split_node[0]}"
+        self._update_data(topic, split_node[1:], val, data)
+        
+        # publish MQTT message
+        payload = json.dumps(self.state[topic])
+        self.mqtt_client.publish(topic, payload)
+
+        print(node.nodeid.Identifier, val, data)   
+
+    def _update_data(self, topic, dict_keys, val, data):
+        dv = data.monitored_item.Value
+        topic_data = self.state.get(topic)
+        if not topic_data:
+            topic_data = self.state[topic] = {}
+
+        timestamp = int(dv.SourceTimestamp.timestamp() * 1000)   
+        topic_data["timestamp"] = timestamp
+
+        current_key = dict_keys[0]
+        while len(dict_keys) > 1:
+            current_key = dict_keys[0]
+            current_topic_data = topic_data.get(current_key)
+            if not current_topic_data:
+                topic_data[current_key] = {}
+                current_topic_data = topic_data[current_key]
+            dict_keys.pop(0)
+            topic_data = current_topic_data
+
+        topic_data[dict_keys[0]] = {"value": val, "status": dv.StatusCode.name}
 
 
 class UaClient:
@@ -43,58 +85,21 @@ class UaClient:
             self._task.cancel()
             self._task = None
             log.info("OPC UA client stoped")
-
+        
     async def _run(self):
         while True:
             try:
                 async with Client(url=self.url, timeout=TIMEOUT) as client:
-                    # look the index up on every connection: a restarted server may number namespaces differently
+                    ua_subscription = await client.create_subscription(UA_SUB_INTERVAL, UaSubHandler(self.ns, self.mqtt_client))
                     self.ns_idx = await client.get_namespace_index(self.ns)
-
-                    # browse once per connection
                     var_nodes = await self._get_var_nodes(client, [client.nodes.objects])
                     log.info("%s: connected, %d variables in %s", self.url, len(var_nodes), self.ns)
-
-                    # stay connected and read; a lost connection makes read_attributes raise
+                    await ua_subscription.subscribe_data_change(var_nodes)
+                    
                     while True:
-                        data_values = await client.read_attributes(var_nodes)
-                        
-                        # preapre data for MQTT
-                        topic_payload_dict = defaultdict(dict)
-                        split_namespace = self.ns.split(":")
-                        for node, dv in zip(var_nodes, data_values): 
-                            if dv.StatusCode.name:
-                                split_ident = node.nodeid.Identifier.split(".")
-                                topic = f"{'/'.join(split_namespace)}/{split_ident[0]}"
-
-                                
-                                values = topic_payload_dict[topic].get(split_ident[1])
-                                if not values:
-                                    values = topic_payload_dict[topic][split_ident[1]] = {}
-
-                                ident_len = len(split_ident)
-                                if ident_len == 3:
-                                    values[split_ident[2]] = (dv.Value.Value, dv.StatusCode.name)
-                                
-                                else:
-                                    properties = topic_payload_dict[topic].get("properties")
-                                    if not properties:
-                                        properties = topic_payload_dict[topic]["properties"] = {}
-                                    properties[split_ident[1]] = (dv.Value.Value, dv.StatusCode.name)
-
-                                # reommended timestamp for cummunicaiton is in milisecounds
-                                timestamp = time.time_ns() / 1000000
-                                topic_payload_dict[topic]["timestamp"] = timestamp
-
-                        
-                        for topic, data in topic_payload_dict.items():
-                            is_sended, send_msg = self.mqtt_client.publish(topic, json.dumps(data))
-                            log.info(send_msg)
-                            if not is_sended:
-                                log.warning(f"Message with topic: {topic}, payload: {data} publish unsuccessful")
-
-                        await asyncio.sleep(READ_PERIOD)
-
+                        await client.check_connection()         # raises if the connection is lost
+                        await asyncio.sleep(1)
+            
             except asyncio.CancelledError:
                 raise
 
@@ -127,10 +132,9 @@ class UaClient:
         return collected_val
             
 
-
 async def main():
     log.info("OPC UA MQTT Bridge starting up...")
-    url="opc.tcp://localhost:4840/monkeArm"
+    url= os.environ.get("UA_URL") or "opc.tcp://localhost:4840/monkeArm"
     ns="urn:monkearm:arm"
     ua_client = UaClient(url, ns)
     ua_client.start()

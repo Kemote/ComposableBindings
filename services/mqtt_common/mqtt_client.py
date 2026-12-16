@@ -10,10 +10,11 @@ LOG_DIR = "./logs"
 
 
 class MqttClient:
-    def __init__(self, host=None, port=None):
+    def __init__(self, host=None, port=None, on_msg_fn=None):
         self._client = None
         self._host = host or os.environ.get("MQTT_HOST") or "localhost"
         self._port = int(port or os.environ.get("MQTT_PORT") or 1883)
+        self._on_msg = on_msg_fn or self._deffault_on_msg
 
     @staticmethod
     def _on_connect(client, userdata, flags, reason_code, properties):
@@ -23,7 +24,7 @@ class MqttClient:
             log.warning(f"MQTT Client: Failed to connect, return code {reason_code}")
 
     @staticmethod
-    def _on_msg(client, userdata, msg):
+    def _deffault_on_msg(client, userdata, msg):
         print(f"Received `{msg.payload.decode()}` from `{msg.topic}` topic")
         log.info(f"Received `{msg.payload.decode()}` from `{msg.topic}` topic")
 
@@ -58,24 +59,3 @@ class MqttClient:
 
     def subscribe(self, topic):
         self._client.subscribe(topic)
-
-
-if __name__ == "__main__":
-    os.makedirs(LOG_DIR, exist_ok=True)
-    logging.basicConfig(
-        level=logging.DEBUG,
-        format="%(asctime)s %(levelname)s %(name)s %(message)s",
-        handlers=[
-            logging.StreamHandler(),                                   # shows in docker compose logs
-            logging.FileHandler(os.path.join(LOG_DIR, "bridge.log")),  # file on disk
-        ],
-    )
-    logging.getLogger("asyncua").setLevel(logging.WARNING)              # asyncua logs every request at INFO
-
-    client = MqttClient(host="localhost", port=1883)
-    client.connect("publish-1212")
-
-    # client.subscribe("Test/Test2")
-    
-    is_sended, msg = client.publish("Test/Test2", "blabla")
-    # print(msg)
