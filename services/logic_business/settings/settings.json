@@ -1,5 +1,7 @@
 {
-    "max_latency": 100,
     "alarms_subscriptions": ["ua_mqtt_bridge/alarms/#"],
-    "robots_subscriptions": ["urn/monkearm/arm/#"]
+    "robots_subscriptions": ["urn/monkearm/arm/#"],
+    "alarms": {
+        "staled_threshold": 2
+    }
 }

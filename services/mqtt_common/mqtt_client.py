@@ -16,8 +16,7 @@ class MqttClient:
         self._port = int(port or os.environ.get("MQTT_PORT") or 1883)
         self._on_msg = on_msg_fn or self._deffault_on_msg
 
-    @staticmethod
-    def _on_connect(client, userdata, flags, reason_code, properties):
+    def _on_connect(self, client, userdata, flags, reason_code, properties):
         if reason_code == 0:
             log.info("MQTT Client: Connected")
         else:

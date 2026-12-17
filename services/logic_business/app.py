@@ -26,18 +26,8 @@ class SubscriptionManager:
                  mqtt_port=None, 
                  client_id="business-client-service-id-01",
                  alarms_subs=[],
-                 robots_subs=[],
-                 settings={}):
-
-        self.settings = settings
-        self.max_latency = int(settings.get("max_latency", 100))
-        self.topic_status = {}
-
-        # alarms
-        self.device_latency_alarms = set()
-
-        # bypass
-        self.joint_bypass = set()
+                 robots_subs=[]
+                 ):
 
         # MQTT client
         self.mqtt_client = MqttClient(mqtt_host, mqtt_port, self._on_mqtt_msg)
@@ -47,52 +37,84 @@ class SubscriptionManager:
         for sub in (self.alarms_subs + self.robots_subs):
             self.mqtt_client.subscribe(sub)
 
+        self.lastest = {}
+
     def _on_mqtt_msg(self, client, userdata, msg):
-        msg_dict = json.loads(msg.payload.decode())
-        topic = msg.topic
+        self.lastest[msg.topic] = [time.monotonic(), 
+                                   client, 
+                                   json.loads(msg.payload.decode())]
 
-        # check timestamp,it will detect that any of devices is not responding
-        if "timestamp" not in msg_dict:
-            log.warning("No timestamp in %s", msg.topic)
         
-        timestamp = int(msg_dict["timestamp"])
-        if topic not in self.topic_status:
-            self.topic_status[topic] = timestamp
-
-        packet = (topic, msg_dict) 
-        # latency alarm
-        if timestamp - self.topic_status[topic] > self.max_latency:
-            self.device_latency_alarms.add(packet)
-            log.warning(f"Topic: {topic} latency exceeds the configured threshold")
-        elif packet in self.device_latency_alarms:
-            self.device_latency_alarms.discard(packet)
-
-        # joints bypass:
-        for key in msg_dict.keys():
-            if key.lower().startswith("joint"):
-                self.joint_bypass.add(packet)
-    
-
 class BusinessProcesor:
     def __init__(self, mqtt_host=None, mqtt_port=None, client_id=None):
-        with open(SETTINGS_PATH, "r", encoding="utf-8") as f:
-            self.settings = json.load(f)
+        self.settings = {}
+        self._last_published = {}
+        self._task = None
+        self._load_settings()
+        self.base_topic = self.settings.get("base_topic", "business")    
 
+        # configure MQTT
         alarms_subs = self.settings.get("alarms_subscriptions", [])
         robots_subs = self.settings.get("robots_subscriptions", [])
+        self.subs_mgr = SubscriptionManager(mqtt_host, 
+                                            mqtt_port, 
+                                            client_id, 
+                                            alarms_subs, 
+                                            robots_subs
+                                            )
 
-        self.subs_manager = SubscriptionManager(mqtt_host, 
-                                                mqtt_port, 
-                                                client_id, 
-                                                alarms_subs, 
-                                                robots_subs, 
-                                                self.settings)
+        # create shortcut to MQTT client
+        self.mqtt_client = self.subs_mgr.mqtt_client
+
+    def start(self):
+        self.stop()
+        self._task = asyncio.create_task(self._process())
+        log.info("Business client started")
+
+    def stop(self):
+        if self._task:
+            self._task.cancel()
+            self._task=None
+            log.info("Business client stopped")
+
+    def update_settings(self):
+        self.stop()
+        self._load_settings()
+        self.start()
+
+    def _load_settings(self):
+        with open(SETTINGS_PATH, "r", encoding="utf-8") as f:
+            self.settings = json.load(f)
+    
+    async def _process(self):
+        while True:
+            stale_threshold = self.settings["alarms"]["staled_threshold"]
+
+            for topic, (last_seen, client, data) in self.subs_mgr.lastest.items():
+                status = "staled" if time.monotonic() - last_seen > stale_threshold else "active"
+                data["status"] = status
+
+                # check if any data is new
+                if self._last_published.get(topic) == (last_seen, status):
+                    continue
+                else:
+                    self._last_published[topic] = (last_seen, status)
+
+                # punlish on MQTT
+                msg_topic = f"{self.base_topic}/{topic.split('/')[-1]}"
+                status, msg = self.mqtt_client.publish(msg_topic , json.dumps(data), retain=True)
+                if status:
+                    log.debug(msg)
+                else:
+                    log.warning(msg)
+
+            await asyncio.sleep(0.05)
 
 
-def main():
+async def main():
     business_proc = BusinessProcesor()
-    while True:
-        continue
+    business_proc.start()
+    await business_proc._task
 
 
 if __name__ == "__main__":
@@ -106,4 +128,4 @@ if __name__ == "__main__":
         ],
     )
     logging.getLogger("business").setLevel(logging.WARNING)              # asyncua logs every request at INFO
-    main()
+    asyncio.run(main())

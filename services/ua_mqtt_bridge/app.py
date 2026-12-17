@@ -72,13 +72,23 @@ class UaClient:
     def start(self):
         self.stop()
         self._task = asyncio.create_task(self._run())
+        log.info("OPC UA bridge started")
 
     def stop(self):
         if self._task:
             self._task.cancel()
             self._task = None
-            log.info("OPC UA client stoped")
-        
+            log.info("OPC UA bridge stoped")
+
+    def _get_device_id(self, data):
+        """
+        method which will get device id from databse or something like that
+        currently it's just bypass MacAddress
+        """
+        mac = data.get("MacAddress", {}).get("value")
+        data["deviceId"] = mac
+        return data
+
     async def _run(self):
         split_namespace = self.ns.split(":")
         base_topic = "/".join(split_namespace)
@@ -92,6 +102,7 @@ class UaClient:
                     var_nodes = await self._get_var_nodes(client, [client.nodes.objects])
                     log.info("%s: connected, %d variables in %s", self.url, len(var_nodes), self.ns)
                     await ua_subscription.subscribe_data_change(var_nodes)
+                    
                     self.mqtt_client.publish(f"{ALARMS_BASE_TOPIC}/{base_topic}", 
                                              json.dumps({"lost_connection": False,
                                                          "timestamp": int(time.time() * 1000)}), 
@@ -113,7 +124,9 @@ class UaClient:
                         handler.changed_topics.clear()
 
                         for topic in topics:
-                            self.mqtt_client.publish(topic, json.dumps(handler.state[topic]))
+                            data = self._get_device_id(handler.state[topic])
+                            data = json.dumps(data)
+                            self.mqtt_client.publish(topic, data)
                         await asyncio.sleep(0.05)
 
 
