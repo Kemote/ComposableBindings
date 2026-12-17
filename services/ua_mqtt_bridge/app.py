@@ -16,6 +16,7 @@ from mqtt_common.mqtt_client import MqttClient
 
 
 log = logging.getLogger("bridge")
+ALARMS_BASE_TOPIC = "ua_mqtt_bridge/alarms"
 LOG_DIR = os.getenv("LOG_DIR", "./logs")
 RETRY_PERIOD = 5    # seconds between connection attempts
 UA_SUB_INTERVAL = 50
@@ -91,7 +92,10 @@ class UaClient:
                     var_nodes = await self._get_var_nodes(client, [client.nodes.objects])
                     log.info("%s: connected, %d variables in %s", self.url, len(var_nodes), self.ns)
                     await ua_subscription.subscribe_data_change(var_nodes)
-                    self.mqtt_client.publish(f"alarms/{base_topic}", json.dumps({"lost_connection": False}), retain=True) 
+                    self.mqtt_client.publish(f"{ALARMS_BASE_TOPIC}/{base_topic}", 
+                                             json.dumps({"lost_connection": False,
+                                                         "timestamp": int(time.time() * 1000)}), 
+                                             retain=True) 
 
                     last_check = last_full = 0.0
                     while True:
@@ -122,7 +126,10 @@ class UaClient:
             except Exception:                                          # a bug: log with the traceback
                 log.exception("%s: unexpected error; retrying in %d s", self.url, RETRY_PERIOD)
 
-            self.mqtt_client.publish(f"alarms/{base_topic}", json.dumps({"lost_connection": True}), retain=True)
+            self.mqtt_client.publish(f"{ALARMS_BASE_TOPIC}/{base_topic}",
+                                     json.dumps({"lost_connection": True,
+                                                 "timestamp": int(time.time() * 1000)}), 
+                                     retain=True)
             await asyncio.sleep(RETRY_PERIOD)
 
     async def _get_var_nodes(self, client, nodes, collected_val=None):
@@ -165,5 +172,5 @@ if __name__ == "__main__":
             logging.FileHandler(os.path.join(LOG_DIR, "bridge.log")),  # file on disk
         ],
     )
-    logging.getLogger("asyncua").setLevel(logging.WARNING)              # asyncua logs every request at INFO
+    logging.getLogger("bridge").setLevel(logging.WARNING)              # asyncua logs every request at INFO
     asyncio.run(main())
