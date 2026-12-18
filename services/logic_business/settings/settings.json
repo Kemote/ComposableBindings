@@ -1,0 +1,6 @@
+{
+    "subscriptions": ["ua_mqtt_bridge/alarms/#", "urn/monkearm/arm/#"],
+    "alarms": {
+        "staled_threshold": 2
+    }
+}

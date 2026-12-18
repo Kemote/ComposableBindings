@@ -12,13 +12,21 @@ services:
       - mosquitto-log:/mosquitto/log
   
   ua_mqtt_bridge:
-    build: ../services/ua_mqtt_bridge
+    build:
+      context: ../services
+      dockerfile: ua_mqtt_bridge/Dockerfile
     container_name: ua_mqtt_bridge
     restart: unless-stopped
     depends_on:
       - mosquitto
+      - ua_server
     volumes:
       - ./ua_mqtt_bridge/log:/logs
+    environment:
+      - MQTT_HOST=mosquitto
+      - MQTT_PORT=1883
+      - UA_URL=opc.tcp://ua_server:4840/monkeArm
+      - LOG_DIR=/logs
 
   ua_server:
     build: ../services/ua_server
@@ -32,6 +40,21 @@ services:
       - "/dev/ttyUSB0:/dev/ttyUSB0"  # Adjust this path based on your actual device
     ports:
       - "4840:4840"  # OPC UA server port
+
+  logic_business:
+    build:
+      context: ../services
+      dockerfile: logic_business/Dockerfile
+    container_name: logic_business
+    restart: unless-stopped
+    depends_on:
+      - mosquitto
+    environment:
+      - MQTT_HOST=mosquitto
+      - MQTT_PORT=1883
+      - LOG_DIR=/logs
+    volumes:
+      - ./logic_business/log:/logs
 
 volumes:
   mosquitto-data:

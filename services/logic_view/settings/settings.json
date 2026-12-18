@@ -1,0 +1,11 @@
+{
+    "subscriptions": ["business/#"],
+    "reactions":
+        {
+            "status":
+            {
+                "staled": ["materials_over", [255, 0, 0]],
+                "active": [null, null]
+            }
+        }
+}

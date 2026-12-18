@@ -1,5 +1,15 @@
+<<<<<<< HEAD
 PROGRESS.md
 SKILLS_ASSESSMENT.md
 TODO.md
 *.log
 *.pyc
+=======
+.venv/
+*.pyc
+*.log
+services/ua_mqtt_bridge/TODO.md
+SKILLS_ASSESSMENT.md
+infra/ua_server/log/ua_server.log
+PROGRESS.md
+>>>>>>> basicBusinessLogic
