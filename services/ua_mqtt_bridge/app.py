@@ -80,14 +80,14 @@ class UaClient:
             self._task = None
             log.info("OPC UA bridge stoped")
 
-    def _get_device_id(self, data):
-        """
-        method which will get device id from databse or something like that
-        currently it's just bypass MacAddress
-        """
-        mac = data.get("MacAddress", {}).get("value")
-        data["deviceId"] = mac
-        return data
+    # def _get_device_id(self, data):
+    #     """
+    #     method which will get device id from databse or something like that
+    #     currently it's just bypass MacAddress
+    #     """
+    #     mac = data.get("MacAddress", {}).get("value")
+    #     data["deviceId"] = mac
+    #     return data
 
     async def _run(self):
         split_namespace = self.ns.split(":")
@@ -124,7 +124,6 @@ class UaClient:
                         handler.changed_topics.clear()
 
                         for topic in topics:
-                            data = self._get_device_id(handler.state[topic])
                             data = json.dumps(data)
                             self.mqtt_client.publish(topic, data)
                         await asyncio.sleep(0.05)

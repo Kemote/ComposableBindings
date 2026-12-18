@@ -25,16 +25,13 @@ class SubscriptionManager:
                  mqtt_host=None, 
                  mqtt_port=None, 
                  client_id="business-client-service-id-01",
-                 alarms_subs=[],
-                 robots_subs=[]
+                 subscriptions=[],
                  ):
 
         # MQTT client
         self.mqtt_client = MqttClient(mqtt_host, mqtt_port, self._on_mqtt_msg)
         self.mqtt_client.connect(client_id)
-        self.alarms_subs = alarms_subs
-        self.robots_subs = robots_subs
-        for sub in (self.alarms_subs + self.robots_subs):
+        for sub in subscriptions:
             self.mqtt_client.subscribe(sub)
 
         self.lastest = {}
@@ -54,13 +51,11 @@ class BusinessProcesor:
         self.base_topic = self.settings.get("base_topic", "business")    
 
         # configure MQTT
-        alarms_subs = self.settings.get("alarms_subscriptions", [])
-        robots_subs = self.settings.get("robots_subscriptions", [])
+        subscriptions = self.settings.get("subscriptions", [])
         self.subs_mgr = SubscriptionManager(mqtt_host, 
                                             mqtt_port, 
                                             client_id, 
-                                            alarms_subs, 
-                                            robots_subs
+                                            subscriptions
                                             )
 
         # create shortcut to MQTT client
@@ -82,6 +77,15 @@ class BusinessProcesor:
         self._load_settings()
         self.start()
 
+    def _get_device_id(self, data):
+        """
+        method which will get device id from databse or something like that
+        currently it's just bypass MacAddress
+        """
+        mac = data.get("MacAddress", {}).get("value")
+        data["deviceId"] = mac
+        return data
+    
     def _load_settings(self):
         with open(SETTINGS_PATH, "r", encoding="utf-8") as f:
             self.settings = json.load(f)
@@ -102,6 +106,7 @@ class BusinessProcesor:
 
                 # punlish on MQTT
                 msg_topic = f"{self.base_topic}/{topic.split('/')[-1]}"
+                data = self._get_device_id(data)
                 status, msg = self.mqtt_client.publish(msg_topic , json.dumps(data), retain=True)
                 if status:
                     log.debug(msg)

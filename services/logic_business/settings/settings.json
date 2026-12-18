@@ -1,6 +1,5 @@
 {
-    "alarms_subscriptions": ["ua_mqtt_bridge/alarms/#"],
-    "robots_subscriptions": ["urn/monkearm/arm/#"],
+    "subscriptions": ["ua_mqtt_bridge/alarms/#", "urn/monkearm/arm/#"],
     "alarms": {
         "staled_threshold": 2
     }
