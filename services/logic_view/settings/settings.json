@@ -5,6 +5,7 @@
             "status":
             {
                 "staled": ["materials_over", [255, 0, 0]],
+                "fault": ["materials_over", [255, 165, 0]],
                 "active": [null, null]
             }
         }
