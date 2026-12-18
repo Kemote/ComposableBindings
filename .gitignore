@@ -1,10 +1,13 @@
 <<<<<<< HEAD
+<<<<<<< HEAD
 PROGRESS.md
 SKILLS_ASSESSMENT.md
 TODO.md
 *.log
 *.pyc
 =======
+=======
+>>>>>>> basicBusinessLogic
 .venv/
 *.pyc
 *.log
@@ -12,4 +15,7 @@ services/ua_mqtt_bridge/TODO.md
 SKILLS_ASSESSMENT.md
 infra/ua_server/log/ua_server.log
 PROGRESS.md
+<<<<<<< HEAD
+>>>>>>> basicBusinessLogic
+=======
 >>>>>>> basicBusinessLogic
