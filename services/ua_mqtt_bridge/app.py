@@ -124,6 +124,7 @@ class UaClient:
                         handler.changed_topics.clear()
 
                         for topic in topics:
+                            data = handler.state[topic]
                             data = json.dumps(data)
                             self.mqtt_client.publish(topic, data)
                         await asyncio.sleep(0.05)

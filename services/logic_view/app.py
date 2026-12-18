@@ -15,7 +15,7 @@ from pathlib import Path
 from mqtt_common.mqtt_client import MqttClient
 
 
-log = logging.getLogger("business")
+log = logging.getLogger("view")
 LOG_DIR = os.getenv("LOG_DIR", "./logs")
 SETTINGS_PATH = Path(__file__).resolve().parent / "settings" / "settings.json"
 
@@ -24,7 +24,7 @@ class SubscriptionManager:
     def __init__(self, 
                  mqtt_host=None, 
                  mqtt_port=None, 
-                 client_id="business-client-service-id-01",
+                 client_id="view-client-service-id-01",
                  subscriptions=[],
                  ):
 
@@ -47,15 +47,15 @@ class ViewLogic:
         self._last_published = {}
         self._task = None
         self._load_settings()
-        self.base_topic = self.settings.get("base_topic", "business")    
+        self.base_topic = self.settings.get("base_topic", "visual")    
 
         # configure MQTT
         subscriptions = self.settings.get("subscriptions", [])
         self.subs_mgr = SubscriptionManager(mqtt_host, 
                                             mqtt_port, 
                                             client_id, 
-                                            subscriptions
-                                            )
+                                            subscriptions)
+        
         self.reactions = self.settings["reactions"]
         # create shortcut to MQTT client
         self.mqtt_client = self.subs_mgr.mqtt_client
@@ -84,6 +84,40 @@ class ViewLogic:
         while True:
             for topic, (client, data) in self.subs_mgr.lastest.items():
                 status = data.get("status")
-                device_id = data.get("deviceId")
 
-        await asyncio.sleep(0.05)
+                # check status only for devices
+                if topic.startswith("business/devices"):
+                    data["status_viz"] = self.reactions.get(status, [None, None])
+                    if not data["Virtual"]["value"]:
+                        id_ = data["deviceId"]
+                        print(f"ID: {id_} status: {status}")
+
+                # publish on MQTT
+                msg_topic = f"{self.base_topic}/{topic.split('/')[-1]}"
+                status, msg = self.mqtt_client.publish(msg_topic , json.dumps(data), retain=True)
+                if status:
+                    log.debug(msg)
+                else:
+                    log.warning(msg)
+
+            await asyncio.sleep(0.5)
+
+
+async def main():
+    view_proc = ViewLogic()
+    view_proc.start()
+    await view_proc._task
+
+
+if __name__ == "__main__":
+    os.makedirs(LOG_DIR, exist_ok=True)
+    logging.basicConfig(
+        level=logging.DEBUG,
+        format="%(asctime)s %(levelname)s %(name)s %(message)s",
+        handlers=[
+            logging.StreamHandler(),                                   # shows in docker compose logs
+            logging.FileHandler(os.path.join(LOG_DIR, "bridge.log")),  # file on disk
+        ],
+    )
+    logging.getLogger("view").setLevel(logging.WARNING)              # asyncua logs every request at INFO
+    asyncio.run(main())

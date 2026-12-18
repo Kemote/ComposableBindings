@@ -83,19 +83,38 @@ class BusinessProcesor:
         currently it's just bypass MacAddress
         """
         mac = data.get("MacAddress", {}).get("value")
-        data["deviceId"] = mac
-        return data
+        if mac:
+            subtopic = "/devices/"
+            data["deviceId"] = mac
+        else:
+            subtopic = "/"
+        return data, subtopic
     
     def _load_settings(self):
         with open(SETTINGS_PATH, "r", encoding="utf-8") as f:
             self.settings = json.load(f)
-    
+
+    def _has_bad_values(self, data):
+        for key, joint in data.items():
+            if key.startswith("Joint") and joint["position"]["status"] != "Good":
+                return True
+        return False
+
     async def _process(self):
         while True:
             stale_threshold = self.settings["alarms"]["staled_threshold"]
 
             for topic, (last_seen, client, data) in self.subs_mgr.lastest.items():
                 status = "staled" if time.monotonic() - last_seen > stale_threshold else "active"
+
+                # check device status 
+                if time.monotonic() - last_seen > stale_threshold:
+                    status = "staled"
+                elif self._has_bad_values(data):
+                    status = "fault"
+                else:
+                    status = "active"
+
                 data["status"] = status
 
                 # check if any data is new
@@ -104,9 +123,12 @@ class BusinessProcesor:
                 else:
                     self._last_published[topic] = (last_seen, status)
 
-                # punlish on MQTT
-                msg_topic = f"{self.base_topic}/{topic.split('/')[-1]}"
-                data = self._get_device_id(data)
+                
+                # recognize if its a device
+                data, subtopic = self._get_device_id(data)
+                msg_topic = f"{self.base_topic}{subtopic}{topic.split('/')[-1]}"
+                
+                # publish on MQTT
                 status, msg = self.mqtt_client.publish(msg_topic , json.dumps(data), retain=True)
                 if status:
                     log.debug(msg)
