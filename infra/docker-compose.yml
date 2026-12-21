@@ -56,6 +56,21 @@ services:
     volumes:
       - ./logic_business/log:/logs
 
+  logic_view:
+    build:
+      context: ../services
+      dockerfile: logic_view/Dockerfile
+    container_name: logic_view
+    restart: unless-stopped
+    depends_on:
+      - mosquitto
+    environment:
+      - MQTT_HOST=mosquitto
+      - MQTT_PORT=1883
+      - LOG_DIR=/logs
+    volumes:
+      - ./logic_view/log:/logs
+
 volumes:
   mosquitto-data:
   mosquitto-log:

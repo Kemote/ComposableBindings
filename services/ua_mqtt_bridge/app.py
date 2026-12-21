@@ -80,15 +80,6 @@ class UaClient:
             self._task = None
             log.info("OPC UA bridge stoped")
 
-    # def _get_device_id(self, data):
-    #     """
-    #     method which will get device id from databse or something like that
-    #     currently it's just bypass MacAddress
-    #     """
-    #     mac = data.get("MacAddress", {}).get("value")
-    #     data["deviceId"] = mac
-    #     return data
-
     async def _run(self):
         split_namespace = self.ns.split(":")
         base_topic = "/".join(split_namespace)
@@ -127,7 +118,7 @@ class UaClient:
                             data = handler.state[topic]
                             data = json.dumps(data)
                             self.mqtt_client.publish(topic, data)
-                        await asyncio.sleep(0.05)
+                        await asyncio.sleep(1/60)
 
 
             except asyncio.CancelledError:
@@ -143,6 +134,7 @@ class UaClient:
                                      json.dumps({"lost_connection": True,
                                                  "timestamp": int(time.time() * 1000)}), 
                                      retain=True)
+            
             await asyncio.sleep(RETRY_PERIOD)
 
     async def _get_var_nodes(self, client, nodes, collected_val=None):
@@ -178,12 +170,12 @@ async def main():
 if __name__ == "__main__":
     os.makedirs(LOG_DIR, exist_ok=True)
     logging.basicConfig(
-        level=logging.DEBUG,
+        level=os.getenv("LOG_LEVEL", "INFO").upper(),                # LOG_LEVEL=DEBUG in compose to debug one service
         format="%(asctime)s %(levelname)s %(name)s %(message)s",
         handlers=[
             logging.StreamHandler(),                                   # shows in docker compose logs
             logging.FileHandler(os.path.join(LOG_DIR, "bridge.log")),  # file on disk
         ],
     )
-    logging.getLogger("bridge").setLevel(logging.WARNING)              # asyncua logs every request at INFO
+    logging.getLogger("asyncua").setLevel(logging.WARNING)             # asyncua logs every request at DEBUG
     asyncio.run(main())

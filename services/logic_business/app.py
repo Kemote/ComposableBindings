@@ -25,15 +25,16 @@ class SubscriptionManager:
                  mqtt_host=None, 
                  mqtt_port=None, 
                  client_id="business-client-service-id-01",
-                 subscriptions=[],
+                 subscriptions=None,
                  ):
 
         # MQTT client
-        self.mqtt_client = MqttClient(mqtt_host, mqtt_port, self._on_mqtt_msg)
+        self.mqtt_client = MqttClient(
+            mqtt_host, 
+            mqtt_port, 
+            self._on_mqtt_msg, 
+            subscriptions)
         self.mqtt_client.connect(client_id)
-        for sub in subscriptions:
-            self.mqtt_client.subscribe(sub)
-
         self.lastest = {}
 
     def _on_mqtt_msg(self, client, userdata, msg):
@@ -114,7 +115,6 @@ class BusinessProcesor:
                     status = "fault"
                 else:
                     status = "active"
-
                 data["status"] = status
 
                 # check if any data is new
@@ -122,9 +122,8 @@ class BusinessProcesor:
                     continue
                 else:
                     self._last_published[topic] = (last_seen, status)
-
                 
-                # recognize if its a device
+                # recognize if its a device, and set topic
                 data, subtopic = self._get_device_id(data)
                 msg_topic = f"{self.base_topic}{subtopic}{topic.split('/')[-1]}"
                 
@@ -147,12 +146,11 @@ async def main():
 if __name__ == "__main__":
     os.makedirs(LOG_DIR, exist_ok=True)
     logging.basicConfig(
-        level=logging.DEBUG,
+        level=os.getenv("LOG_LEVEL", "INFO").upper(),                # LOG_LEVEL=DEBUG in compose to debug one service
         format="%(asctime)s %(levelname)s %(name)s %(message)s",
         handlers=[
             logging.StreamHandler(),                                   # shows in docker compose logs
-            logging.FileHandler(os.path.join(LOG_DIR, "bridge.log")),  # file on disk
+            logging.FileHandler(os.path.join(LOG_DIR, "business.log")),  # file on disk
         ],
     )
-    logging.getLogger("business").setLevel(logging.WARNING)              # asyncua logs every request at INFO
     asyncio.run(main())
