@@ -1,5 +1,10 @@
 {
-    "subscriptions": ["business/#"],
+    "subscriptions": [
+        {
+            "topic": "business/#",
+            "qos": 0
+        }
+        ],
     "reactions":
         {
             "status":

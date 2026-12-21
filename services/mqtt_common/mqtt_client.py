@@ -10,18 +10,28 @@ LOG_DIR = "./logs"
 
 
 class MqttClient:
-    def __init__(self, host=None, port=None, on_msg_fn=None):
+    def __init__(self, host=None, port=None, on_msg_fn=None, subscriptions=None):
         self._client = None
         self._host = host or os.environ.get("MQTT_HOST") or "localhost"
         self._port = int(port or os.environ.get("MQTT_PORT") or 1883)
         self._on_msg = on_msg_fn or self._deffault_on_msg
+        self._subscriptions = subscriptions
 
     def _on_connect(self, client, userdata, flags, reason_code, properties):
         if reason_code == 0:
             log.info("MQTT Client: Connected")
+            self._subscribe()
         else:
             log.warning(f"MQTT Client: Failed to connect, return code {reason_code}")
 
+    def _subscribe(self):
+        if self._subscriptions:
+            for topic_data in self._subscriptions:
+                self._client.subscribe(
+                    topic_data["topic"], 
+                    qos=topic_data["qos"]
+                    )
+        
     @staticmethod
     def _deffault_on_msg(client, userdata, msg):
         log.info(f"Received `{msg.payload.decode()}` from `{msg.topic}` topic")
@@ -55,5 +65,5 @@ class MqttClient:
         else:
             return False, f"Failed to send message to topic {topic}"
 
-    def subscribe(self, topic):
-        self._client.subscribe(topic)
+    # def subscribe(self, topic, qos=1):
+    #     self._client.subscribe(topic, qos=qos)

@@ -25,15 +25,16 @@ class SubscriptionManager:
                  mqtt_host=None, 
                  mqtt_port=None, 
                  client_id="view-client-service-id-01",
-                 subscriptions=[],
+                 subscriptions=None,
                  ):
 
         # MQTT client
-        self.mqtt_client = MqttClient(mqtt_host, mqtt_port, self._on_mqtt_msg)
+        self.mqtt_client = MqttClient(
+            mqtt_host, 
+            mqtt_port, 
+            self._on_mqtt_msg, 
+            subscriptions)
         self.mqtt_client.connect(client_id)
-        for sub in subscriptions:
-            self.mqtt_client.subscribe(sub)
-
         self.lastest = {}
 
     def _on_mqtt_msg(self, client, userdata, msg):
@@ -80,27 +81,33 @@ class ViewLogic:
         with open(SETTINGS_PATH, "r", encoding="utf-8") as f:
             self.settings = json.load(f)
 
+    def _get_joints_viz_data(self, data):
+        joints_data = {}
+        for key, value_dict in data.items():
+            pass
+
     async def _process(self):
         while True:
             for topic, (client, data) in self.subs_mgr.lastest.items():
-                status = data.get("status")
-
                 # check status only for devices
+                status = data.get("status")
                 if topic.startswith("business/devices"):
-                    data["status_viz"] = self.reactions.get(status, [None, None])
-                    if not data["Virtual"]["value"]:
-                        id_ = data["deviceId"]
-                        print(f"ID: {id_} status: {status}")
+                    status_reactions = self.reactions.get("status")
+                    if status_reactions:
+                        data["status_viz"] = status_reactions.get(status, [None, None])
 
+                # TODO check if any of joint is out of its limits...
+                # preapare joints data in some sens convention it sohuld recalculate radians to degree
+                
                 # publish on MQTT
                 msg_topic = f"{self.base_topic}/{topic.split('/')[-1]}"
-                status, msg = self.mqtt_client.publish(msg_topic , json.dumps(data), retain=True)
-                if status:
+                result, msg = self.mqtt_client.publish(msg_topic , json.dumps(data), retain=True)
+                if result:
                     log.debug(msg)
                 else:
                     log.warning(msg)
 
-            await asyncio.sleep(0.5)
+            await asyncio.sleep(0.05)
 
 
 async def main():
@@ -112,12 +119,11 @@ async def main():
 if __name__ == "__main__":
     os.makedirs(LOG_DIR, exist_ok=True)
     logging.basicConfig(
-        level=logging.DEBUG,
+        level=os.getenv("LOG_LEVEL", "INFO").upper(),                # LOG_LEVEL=DEBUG in compose to debug one service
         format="%(asctime)s %(levelname)s %(name)s %(message)s",
         handlers=[
             logging.StreamHandler(),                                   # shows in docker compose logs
-            logging.FileHandler(os.path.join(LOG_DIR, "bridge.log")),  # file on disk
+            logging.FileHandler(os.path.join(LOG_DIR, "view.log")),  # file on disk
         ],
     )
-    logging.getLogger("view").setLevel(logging.WARNING)              # asyncua logs every request at INFO
     asyncio.run(main())
