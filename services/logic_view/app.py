@@ -119,7 +119,7 @@ async def main():
 if __name__ == "__main__":
     os.makedirs(LOG_DIR, exist_ok=True)
     logging.basicConfig(
-        level=os.getenv("LOG_LEVEL", "INFO").upper(),                # LOG_LEVEL=DEBUG in compose to debug one service
+        level=os.getenv("LOG_LEVEL", "WARNING").upper(),                # LOG_LEVEL=DEBUG in compose to debug one service
         format="%(asctime)s %(levelname)s %(name)s %(message)s",
         handlers=[
             logging.StreamHandler(),                                   # shows in docker compose logs
