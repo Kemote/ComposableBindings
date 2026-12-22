@@ -1,6 +1,7 @@
 import os
 import sys
 import json
+import math
 import time
 import asyncio
 import logging
@@ -84,7 +85,15 @@ class ViewLogic:
     def _get_joints_viz_data(self, data):
         joints_data = {}
         for key, value_dict in data.items():
-            pass
+            if key.lower().startswith("joint"):
+                position = value_dict.get("position", {})
+                status = position.get("status")
+                value = position.get("value")
+                if status == "Good" and value is not None:
+                    joints_data[key] = {"position": math.degrees(value), "status": status}
+                else:
+                    joints_data[key] = {"position": None, "status": status}
+        return joints_data
 
     async def _process(self):
         while True:
@@ -92,20 +101,27 @@ class ViewLogic:
                 # check status only for devices
                 status = data.get("status")
                 if topic.startswith("business/devices"):
+                    device_id = data.get("deviceId")
+                    joints_data = self._get_joints_viz_data(data)
+                    viz_data = {
+                        "deviceId": device_id,
+                        "joints": joints_data
+                    }
                     status_reactions = self.reactions.get("status")
                     if status_reactions:
-                        data["status_viz"] = status_reactions.get(status, [None, None])
+                        viz_data["material_overwrite"] = status_reactions.get(status, [None, None])
 
-                # TODO check if any of joint is out of its limits...
-                # preapare joints data in some sens convention it sohuld recalculate radians to degree
-                
-                # publish on MQTT
-                msg_topic = f"{self.base_topic}/{topic.split('/')[-1]}"
-                result, msg = self.mqtt_client.publish(msg_topic , json.dumps(data), retain=True)
-                if result:
-                    log.debug(msg)
-                else:
-                    log.warning(msg)
+                    if viz_data == self._last_published.get(device_id):
+                        continue
+
+                    # publish on MQTT
+                    self._last_published[device_id] = viz_data
+                    msg_topic = f"{self.base_topic}/{topic.split('/')[-1]}"
+                    result, msg = self.mqtt_client.publish(msg_topic , json.dumps(viz_data), retain=True)
+                    if result:
+                        log.debug(msg)
+                    else:
+                        log.warning(msg)
 
             await asyncio.sleep(0.05)
 
