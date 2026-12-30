@@ -104,7 +104,7 @@ class ViewLogic:
                     device_id = data.get("deviceId")
                     joints_data = self._get_joints_viz_data(data)
                     viz_data = {
-                        "deviceId": device_id,
+                        "timestamp": int(time.time() * 1000),
                         "joints": joints_data
                     }
                     status_reactions = self.reactions.get("status")
@@ -116,7 +116,7 @@ class ViewLogic:
 
                     # publish on MQTT
                     self._last_published[device_id] = viz_data
-                    msg_topic = f"{self.base_topic}/{topic.split('/')[-1]}"
+                    msg_topic = f"{self.base_topic}/{device_id}"
                     result, msg = self.mqtt_client.publish(msg_topic , json.dumps(viz_data), retain=True)
                     if result:
                         log.debug(msg)
