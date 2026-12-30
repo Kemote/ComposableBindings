@@ -1,0 +1,47 @@
+# Extension configuration file.
+# Visit the "Extension configuration file (extension.toml)" section for more details:
+# https://docs.omniverse.nvidia.com/kit/docs/kit-manual/latest/guide/extensions_advanced.html
+#
+
+[core]
+reloadable = true
+order = 0
+
+[package]
+version = "0.1.0"
+category = "composable bindings"
+authors = ["Tomasz Szymski"]
+title = "Device visualization"
+changelog = "docs/CHANGELOG.md"
+readme = "docs/README.md"
+preview_image = "data/preview.png"
+icon = "data/icon.png"
+
+[dependencies]
+"omni.kit.pipapi" = {}
+
+[python.pipapi]
+requirements = ["paho-mqtt"]
+use_online_index = true
+
+# define the Python module that the extension provides
+[[python.module]]
+name = "DevicesVis"
+
+# define the Python module for tests
+[[python.module]]
+name = "DevicesVis.tests"
+
+[settings]
+exts."DevicesVis".timeout = 5
+
+# disable startup test
+[[test]]
+name = "startup"
+enabled = false
+
+[[test]]
+enabled = true
+dependencies = [
+    "omni.kit.test",
+]

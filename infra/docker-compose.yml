@@ -70,7 +70,7 @@ services:
       - LOG_DIR=/logs
     volumes:
       - ./logic_view/log:/logs
-
+ 
 volumes:
   mosquitto-data:
   mosquitto-log:
